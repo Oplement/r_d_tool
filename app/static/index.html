@@ -1,0 +1,591 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>R&amp;D Workbench — Исследования, Trade Study и ТЭО</title>
+  <link rel="stylesheet" href="/static/css/styles.css" />
+  <script src="/static/vendor/ag-grid-community.min.js"></script>
+</head>
+<body>
+  <!-- Верхняя компактная панель управления исследованием -->
+  <header class="topbar">
+    <div class="topbar-left">
+      <div class="brand">
+        <span class="brand-badge">R&amp;D</span>
+        <span class="brand-title">Workbench</span>
+      </div>
+      <div class="study-selector-group">
+        <label for="study-select" class="sr-only">Исследование</label>
+        <select id="study-select" class="compact-select study-select" title="Активное исследование"></select>
+        <button id="btn-new-study" class="btn btn-sm" title="Создать новое исследование">+ Новое</button>
+        <button id="btn-clone-study" class="btn btn-sm" title="Клонировать текущее исследование">Клон</button>
+        <button id="btn-delete-study" class="btn btn-sm btn-danger-ghost" title="Удалить текущее исследование">Удалить</button>
+      </div>
+    </div>
+
+    <div class="topbar-metrics" id="topbar-metrics">
+      <span class="metric-pill pill-std" id="metric-methodology">ГОСТ / РК</span>
+      <span class="metric-pill" id="metric-total">Вариантов: 0</span>
+      <span class="metric-pill pill-ok" id="metric-passed">В конкурсе: 0</span>
+      <span class="metric-pill pill-warn" id="metric-warn">В буфере: 0</span>
+      <span class="metric-pill pill-bad" id="metric-rejected">Отсеяно: 0</span>
+      <span class="metric-pill" id="metric-weights">Веса: 100%</span>
+      <button id="btn-open-settings" class="btn btn-sm" title="Глобальные настройки стандарта расчётов (по умолчанию ГОСТ / РК)">⚙ Настройки</button>
+    </div>
+  </header>
+
+  <!-- Навигация по 4 рабочим вкладкам -->
+  <nav class="tabs-nav" role="tablist">
+    <button class="tab-btn active" data-tab="passport" role="tab">
+      <span id="tab-lbl-passport">1. Паспорт НИОКР (ТЗ)</span>
+    </button>
+    <button class="tab-btn" data-tab="variants" role="tab">
+      <span id="tab-lbl-variants">2. База вариантов</span> <span class="tab-count" id="tab-count-variants">0</span>
+    </button>
+    <button class="tab-btn" data-tab="tradestudy" role="tab">
+      <span id="tab-lbl-tradestudy">3. Карта тех. уровня и ТЭО</span> <span class="tab-count" id="tab-count-passed">0</span>
+    </button>
+    <button class="tab-btn" data-tab="rejected" role="tab">
+      <span id="tab-lbl-rejected">4. Протокол отсева</span> <span class="tab-count tab-count-bad" id="tab-count-rejected">0</span>
+    </button>
+  </nav>
+
+  <!-- Контейнер уведомлений -->
+  <div id="toast-container" class="toast-container"></div>
+
+  <!-- Основная рабочая область -->
+  <main class="workspace">
+    <!-- ВКЛАДКА 1: ПАСПОРТ ИССЛЕДОВАНИЯ -->
+    <section id="tab-passport" class="tab-panel active">
+      <div class="panel-card">
+        <div class="panel-header">
+          <div>
+            <h2 class="panel-title">Основные реквизиты исследования</h2>
+            <span class="panel-meta" id="passport-timestamps"></span>
+          </div>
+          <div class="panel-actions">
+            <button id="btn-save-passport" class="btn btn-primary btn-sm">Сохранить реквизиты</button>
+          </div>
+        </div>
+
+        <div class="passport-grid">
+          <div class="field-group span-2">
+            <label for="inp-study-title">Наименование темы НИОКР / исследования</label>
+            <input id="inp-study-title" type="text" class="compact-input" placeholder="Например: Разработка системы позиционирования ПДМ" />
+          </div>
+          <div class="field-group">
+            <label for="inp-study-methodology">Стандарт расчётов и отчёта</label>
+            <select id="inp-study-methodology" class="compact-select">
+              <option value="gost_kz">ГОСТ / РК (НИОКР: ГОСТ 7.32, 2.116, НК РК)</option>
+              <option value="incose">Международный (INCOSE / NASA Trade Study)</option>
+            </select>
+          </div>
+          <div class="field-group field-row-3">
+            <div>
+              <label for="inp-study-currency">Валюта</label>
+              <select id="inp-study-currency" class="compact-select">
+                <option value="$">$ (USD)</option>
+                <option value="₸">₸ (KZT)</option>
+                <option value="€">€ (EUR)</option>
+                <option value="₽">₽ (RUB)</option>
+              </select>
+            </div>
+            <div>
+              <label for="inp-study-horizon">Горизонт (лет)</label>
+              <input id="inp-study-horizon" type="number" min="1" max="50" class="compact-input num-input" value="5" />
+            </div>
+            <div>
+              <label for="inp-study-discount" title="Норматив дисконтирования E_н / WACC (%)">Ставка r (%)</label>
+              <input id="inp-study-discount" type="number" min="0" max="100" step="0.5" class="compact-input num-input" value="14" />
+            </div>
+          </div>
+
+          <div class="field-group">
+            <label for="inp-study-author">Руководитель / Исполнитель</label>
+            <input id="inp-study-author" type="text" class="compact-input" placeholder="ФИО / отдел НИОКР" />
+          </div>
+
+          <!-- Блок реквизитов ГОСТ 7.32-2017 и налоговых параметров Казахстана -->
+          <div id="gost-passport-fields" class="gost-subgrid span-3">
+            <div class="field-group">
+              <label for="inp-study-org">Организация РК (ГОСТ 7.32)</label>
+              <input id="inp-study-org" type="text" class="compact-input" placeholder="ТОО / АО ..." />
+            </div>
+            <div class="field-group">
+              <label for="inp-study-topic-code">Шифр темы / № ТЗ</label>
+              <input id="inp-study-topic-code" type="text" class="compact-input" placeholder="НИОКР-2026/01" />
+            </div>
+            <div class="field-group">
+              <label for="inp-study-udk">Индекс УДК / МРНТИ</label>
+              <input id="inp-study-udk" type="text" class="compact-input" placeholder="УДК 622... / МРНТИ ..." />
+            </div>
+            <div class="field-group">
+              <label for="inp-study-approver">Гриф «УТВЕРЖДАЮ» (должность, ФИО)</label>
+              <input id="inp-study-approver" type="text" class="compact-input" placeholder="Главный инженер _______ И.О. Фамилия" />
+            </div>
+            <div class="field-group">
+              <label for="inp-study-funding">Источник финансирования (РК)</label>
+              <select id="inp-study-funding" class="compact-select">
+                <option value="sgd_1pct">1% СГД недропользователей (КБК 401103)</option>
+                <option value="own">Собственные средства предприятия</option>
+                <option value="science_fund">Грант РННТД (АО «Фонд науки»)</option>
+                <option value="samruk">Инновации (АО «ФНБ «Самрук-Казына»)</option>
+              </select>
+            </div>
+            <div class="field-group">
+              <label for="inp-study-baseline">Базовый образец (ГОСТ 2.116)</label>
+              <select id="inp-study-baseline" class="compact-select"></select>
+            </div>
+            <div class="field-group field-row-3">
+              <div>
+                <label for="inp-study-fx" title="Расчётный курс тенге за 1 доллар США для бивалютного ТЭО ($ и ₸)">Курс ₸ за 1 $</label>
+                <input id="inp-study-fx" type="number" min="1" max="100000" step="1" class="compact-input num-input" value="500" />
+              </div>
+              <div>
+                <label for="inp-study-cit" title="Корпоративный подоходный налог РК (%)">КПН РК (%)</label>
+                <input id="inp-study-cit" type="number" min="0" max="60" step="0.5" class="compact-input num-input" value="20" />
+              </div>
+              <div>
+                <label for="inp-study-vat" title="Ставка НДС РК (16% с 2026 г. / 12%)">НДС РК (%)</label>
+                <input id="inp-study-vat" type="number" min="0" max="50" step="0.5" class="compact-input num-input" value="16" />
+              </div>
+            </div>
+            <div class="field-group gost-checks-col span-2">
+              <label class="chk-compact" title="Если включено, входной НДС по оборудованию принимается в зачёт; если выключено — увеличивает капитальные вложения">
+                <input type="checkbox" id="chk-study-vat-rec" checked />
+                <span>Плательщик НДС (входной НДС принимается в зачёт)</span>
+              </label>
+              <label class="chk-compact" title="Налоговый стимул по НК РК: вычет расходов на НИОКР + дополнительное уменьшение НОД по КПН при наличии уведомления уполномоченного органа">
+                <input type="checkbox" id="chk-study-niokr-shield" checked />
+                <span>Налоговый стимул НИОКР по НК РК (вычет + преференция по КПН)</span>
+              </label>
+            </div>
+          </div>
+
+          <div class="field-group span-4">
+            <label for="inp-study-goal">Цель НИОКР / Бизнес-задача и обязательные требования ТЗ</label>
+            <textarea id="inp-study-goal" rows="2" class="compact-textarea" placeholder="Краткая формулировка задачи, условий эксплуатации и ключевых ограничений..."></textarea>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel-card">
+        <div class="panel-header">
+          <div class="header-with-badge">
+            <h2 class="panel-title">Конструктор характеристик, отсекателей и критериев оценки</h2>
+            <span id="weights-sum-badge" class="status-badge">Сумма весов: 100%</span>
+          </div>
+          <div class="panel-actions">
+            <button id="btn-add-col-num" class="btn btn-sm">+ Числовой столбец</button>
+            <button id="btn-add-col-formula" class="btn btn-sm">+ Формула (fx)</button>
+            <button id="btn-add-col-text" class="btn btn-sm">+ Текстовый столбец</button>
+            <button id="btn-normalize-weights" class="btn btn-sm" title="Привести сумму весов активных критериев к 100%">Выровнять веса = 100%</button>
+            <button id="btn-save-columns" class="btn btn-primary btn-sm">Применить схему столбцов</button>
+          </div>
+        </div>
+
+        <div id="columns-warning-banner" class="alert-banner alert-warn hidden"></div>
+        <div id="columns-error-banner" class="alert-banner alert-error hidden"></div>
+
+        <div class="table-scroll">
+          <table class="dense-table" id="columns-builder-table">
+            <thead>
+              <tr>
+                <th style="width:46px">Пор.</th>
+                <th style="width:115px">Ключ (<code>key</code>)</th>
+                <th style="min-width:150px">Название столбца</th>
+                <th style="width:98px">Тип</th>
+                <th style="width:66px">Ед. изм.</th>
+                <th style="min-width:170px">Формула (для <code>formula</code>)</th>
+                <th style="width:112px">Отсекатель</th>
+                <th style="width:82px">Мин (≥)</th>
+                <th style="width:82px">Макс (≤)</th>
+                <th style="width:68px" title="Жёлтая буферная зона приближения к порогу (%)">Буфер %</th>
+                <th style="width:54px" title="Участвует в расчёте рейтинга Trade Study">Рейт.</th>
+                <th style="width:128px">Оптимизация</th>
+                <th style="width:74px">Вес %</th>
+                <th style="width:34px"></th>
+              </tr>
+            </thead>
+            <tbody id="columns-builder-tbody"></tbody>
+          </table>
+        </div>
+        <div class="helper-note">
+          Синтаксис формул: используйте фигурные скобки с ключами числовых столбцов (или <code>{trl}</code>), операторы <code>+ - * / ^</code> и функции <code>ROUND(x, n)</code>, <code>MIN(...)</code>, <code>MAX(...)</code>, <code>ABS(x)</code>, <code>SQRT(x)</code>. Пример: <code>=ROUND({price}/{weight}, 2)</code>.
+        </div>
+      </div>
+    </section>
+
+    <!-- ВКЛАДКА 2: БАЗА ВАРИАНТОВ (AG GRID) -->
+    <section id="tab-variants" class="tab-panel">
+      <div class="panel-card panel-fill">
+        <div class="panel-header">
+          <div class="toolbar-group">
+            <button id="btn-add-variant" class="btn btn-primary btn-sm">+ Добавить вариант</button>
+            <button id="btn-dup-variant" class="btn btn-sm">Дублировать</button>
+            <button id="btn-del-variant" class="btn btn-sm btn-danger-ghost">Удалить</button>
+            <span class="divider-v"></span>
+            <div class="segmented-filter" id="variants-quick-status">
+              <button class="seg-btn active" data-filter="all">Все</button>
+              <button class="seg-btn" data-filter="passed_all">Проходят отсев</button>
+              <button class="seg-btn" data-filter="warning">С предупреждениями</button>
+              <button class="seg-btn" data-filter="rejected">Нарушители</button>
+            </div>
+            <input id="variants-quick-search" type="search" class="compact-input search-input" placeholder="Быстрый поиск..." />
+          </div>
+
+          <div class="panel-actions">
+            <div class="legend-inline">
+              <span class="legend-dot dot-red"></span>Нарушение
+              <span class="legend-dot dot-yellow"></span>Буфер / Нет данных
+              <span class="legend-dot dot-fx"></span>Формула
+            </div>
+            <button id="btn-export-variants" class="btn btn-export btn-sm">⬇ Выгрузка таблицы ▾</button>
+          </div>
+        </div>
+
+        <div id="variants-grid" class="ag-theme-balham grid-container"></div>
+      </div>
+    </section>
+
+    <!-- ВКЛАДКА 3: TRADE STUDY / КАРТА ТЕХ. УРОВНЯ, ТЭО И МАТРИЦА РИСКОВ -->
+    <section id="tab-tradestudy" class="tab-panel">
+      <div class="panel-card">
+        <div class="panel-header">
+          <div class="header-with-badge">
+            <h2 class="panel-title" id="block-a-title">Блок А. Карта технического уровня и качества продукции (ГОСТ 2.116-84)</h2>
+            <span id="ts-candidates-badge" class="status-badge"></span>
+          </div>
+          <div class="panel-actions">
+            <label id="baseline-quick-wrap" class="inline-label" title="Эталонный образец сравнения для расчёта относительных показателей q_i = P_i / P_баз по ГОСТ 2.116">
+              Базовый образец (ГОСТ 2.116):
+              <select id="sel-ts-baseline" class="compact-select" style="width:240px"></select>
+            </label>
+            <button id="btn-export-full" class="btn btn-export btn-sm">⬇ Выгрузить пакет документов (.xlsx / .pdf) ▾</button>
+          </div>
+        </div>
+
+        <div id="ts-weight-warning" class="alert-banner alert-warn hidden"></div>
+
+        <div class="table-scroll">
+          <table class="dense-table" id="trade-study-table">
+            <thead id="trade-study-thead"></thead>
+            <tbody id="trade-study-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="panel-card">
+        <div class="panel-header">
+          <div class="header-with-badge">
+            <h2 class="panel-title" id="block-b-title">Блок Б. Смета НИОКР и расчёт экономической эффективности (ГОСТ / НК РК)</h2>
+            <span id="teo-mode-badge" class="status-badge">Авто Топ-3</span>
+            <span id="teo-tax-pill" class="status-badge hidden"></span>
+          </div>
+          <div class="panel-actions">
+            <label id="teo-gost-cur-wrap" class="inline-label" title="Переключение базовой валюты сметы с автоматическим пересчётом сумм по курсу USD/KZT ($ по умолчанию)">Валюта:
+              <select id="sel-teo-currency" class="compact-select" style="width:88px">
+                <option value="$">$ (USD)</option>
+                <option value="₸">₸ (KZT)</option>
+              </select>
+            </label>
+            <label id="teo-gost-fx-wrap" class="inline-label" title="Курс тенге за 1 доллар США для параллельного расчёта в $ и ₸">Курс ₸/$:
+              <input id="inp-teo-fx" type="number" min="1" max="100000" step="1" class="compact-input num-input-xs" style="width:68px" />
+            </label>
+            <label class="inline-label" title="Горизонт жизненного цикла / расчёта ТЭО (лет)">Горизонт N (лет):
+              <input id="inp-teo-horizon" type="number" min="1" max="50" class="compact-input num-input-xs" />
+            </label>
+            <label class="inline-label" title="Норматив дисконтирования E_н / WACC (%)">Ставка r (%):
+              <input id="inp-teo-discount" type="number" min="0" max="100" step="0.5" class="compact-input num-input-xs" />
+            </label>
+            <button id="btn-reset-finalists" class="btn btn-sm hidden">Сбросить ручной выбор (Топ-3)</button>
+          </div>
+        </div>
+
+        <div class="helper-note" id="teo-helper-note" style="margin-bottom:6px">
+          Финалисты формируются из Топ-3 рейтинга (или вручную галочкой «В ТЭО» выше).
+        </div>
+
+        <div class="table-scroll">
+          <table class="dense-table teo-matrix-table" id="teo-table">
+            <thead id="teo-thead"></thead>
+            <tbody id="teo-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="panel-card">
+        <div class="panel-header">
+          <div class="header-with-badge">
+            <h2 class="panel-title">Блок В. Матрица технических и проектных рисков</h2>
+            <div class="legend-inline">
+              <span class="risk-pill risk-low">1–6 Низкий</span>
+              <span class="risk-pill risk-medium">8–12 Средний</span>
+              <span class="risk-pill risk-high">15–25 Высокий</span>
+            </div>
+          </div>
+          <div class="panel-actions">
+            <button id="btn-add-risk" class="btn btn-sm">+ Добавить риск</button>
+          </div>
+        </div>
+
+        <div class="table-scroll">
+          <table class="dense-table" id="risks-table">
+            <thead>
+              <tr>
+                <th style="width:210px">Вариант</th>
+                <th style="min-width:220px">Описание риска</th>
+                <th style="width:95px">Вероятн. (1–5)</th>
+                <th style="width:95px">Влияние (1–5)</th>
+                <th style="width:95px">Индекс (P×I)</th>
+                <th style="min-width:240px">Мера митигации</th>
+                <th style="width:36px"></th>
+              </tr>
+            </thead>
+            <tbody id="risks-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ВКЛАДКА 4: ОТСЕЯННЫЕ ВАРИАНТЫ (DEAL-BREAKERS / AUDIT TRAIL) -->
+    <section id="tab-rejected" class="tab-panel">
+      <div class="panel-card">
+        <div class="panel-header">
+          <div>
+            <h2 class="panel-title">Отсеянные варианты (Журнал трассируемости Deal-breakers)</h2>
+            <span class="panel-meta">Варианты, нарушившие хотя бы одно жёсткое техническое или бюджетное ограничение Паспорта исследования</span>
+          </div>
+        </div>
+
+        <div class="table-scroll">
+          <table class="dense-table" id="rejected-table">
+            <thead id="rejected-thead"></thead>
+            <tbody id="rejected-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- МОДАЛЬНОЕ ОКНО ВЫГРУЗКИ ОТЧЁТОВ -->
+  <div id="export-modal-backdrop" class="modal-backdrop hidden">
+    <div class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="export-modal-title">
+      <div class="modal-header">
+        <h3 id="export-modal-title">Выгрузка отчётного документа</h3>
+        <button id="btn-close-export" class="btn-icon" title="Закрыть">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="export-section">
+          <div class="section-label">Объём выгрузки</div>
+          <div class="radio-row">
+            <label class="radio-card">
+              <input type="radio" name="export-scope" value="variants" />
+              <span>Только База вариантов</span>
+            </label>
+            <label class="radio-card">
+              <input type="radio" name="export-scope" value="full" checked />
+              <span>Полный пакет (Паспорт + База + Trade Study + ТЭО + Риски + Отсеянные)</span>
+            </label>
+          </div>
+        </div>
+
+        <div class="export-section">
+          <div class="section-label">Формат файла</div>
+          <div class="radio-row">
+            <label class="radio-card">
+              <input type="radio" name="export-format" value="xlsx" checked />
+              <span><strong>Excel (.xlsx)</strong> — живые формулы и условное форматирование</span>
+            </label>
+            <label class="radio-card">
+              <input type="radio" name="export-format" value="pdf" />
+              <span><strong>PDF (.pdf)</strong> — инженерный отчёт (вёрстка Typst)</span>
+            </label>
+            <label class="radio-card radio-disabled" title="Архитектурный резерв BaseExporter -> DocxExporter">
+              <input type="radio" name="export-format" value="docx" disabled />
+              <span>Word (.docx) <em>(резерв)</em></span>
+            </label>
+          </div>
+        </div>
+
+        <div id="pdf-options-block" class="export-section hidden">
+          <div class="section-label">Ориентация страниц PDF</div>
+          <div class="radio-row">
+            <label class="radio-card">
+              <input type="radio" name="pdf-orientation" value="auto" checked />
+              <span>Авто (Альбомная при &gt; 6 столбцах)</span>
+            </label>
+            <label class="radio-card">
+              <input type="radio" name="pdf-orientation" value="portrait" />
+              <span>Портретная (A4)</span>
+            </label>
+            <label class="radio-card">
+              <input type="radio" name="pdf-orientation" value="landscape" />
+              <span>Альбомная (A4 Landscape)</span>
+            </label>
+          </div>
+        </div>
+
+        <div class="export-section">
+          <div class="section-header-inline">
+            <span class="section-label">Столбцы характеристик для включения в выгрузку</span>
+            <div class="mini-actions">
+              <button type="button" id="btn-exp-all" class="btn btn-xs">Выбрать все</button>
+              <button type="button" id="btn-exp-none" class="btn btn-xs">Сбросить</button>
+            </div>
+          </div>
+
+          <label class="checkbox-inline dep-toggle">
+            <input type="checkbox" id="chk-auto-deps" checked />
+            <span>Автоматически включать зависимые столбцы для вычисляемых формул</span>
+          </label>
+
+          <div id="export-columns-list" class="export-cols-list"></div>
+
+          <div id="export-dep-warning" class="alert-banner alert-warn hidden"></div>
+          <div id="export-wide-warning" class="alert-banner alert-warn hidden"></div>
+        </div>
+      </div>
+
+      <div class="modal-footer">
+        <button id="btn-cancel-export" class="btn btn-sm">Отмена</button>
+        <button id="btn-confirm-export" class="btn btn-primary btn-sm">Сформировать и скачать</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- МОДАЛЬНОЕ ОКНО СОЗДАНИЯ НОВОГО ИССЛЕДОВАНИЯ -->
+  <div id="new-study-backdrop" class="modal-backdrop hidden">
+    <div class="modal-dialog modal-sm" role="dialog" aria-modal="true">
+      <div class="modal-header">
+        <h3>Новое исследование / тема НИОКР</h3>
+        <button id="btn-close-new-study" class="btn-icon">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="field-group" style="margin-bottom:8px">
+          <label for="new-study-title">Наименование темы</label>
+          <input id="new-study-title" type="text" class="compact-input" placeholder="Например: ОКР системы контроля вибрации насосов" />
+        </div>
+        <div class="field-group" style="margin-bottom:8px">
+          <label for="new-study-methodology">Стандарт расчётов</label>
+          <select id="new-study-methodology" class="compact-select">
+            <option value="gost_kz">ГОСТ / РК (НИОКР: ГОСТ 7.32, 2.116, НК РК)</option>
+            <option value="incose">Международный (INCOSE / NASA Trade Study)</option>
+          </select>
+        </div>
+        <div class="field-group field-row-split" style="margin-bottom:8px">
+          <div>
+            <label for="new-study-author">Руководитель / Автор</label>
+            <input id="new-study-author" type="text" class="compact-input" placeholder="Инженер НИОКР" />
+          </div>
+          <div>
+            <label for="new-study-currency">Валюта (по умолч. $)</label>
+            <select id="new-study-currency" class="compact-select">
+              <option value="$">$ (USD)</option>
+              <option value="₸">₸ (KZT)</option>
+              <option value="€">€ (EUR)</option>
+              <option value="₽">₽ (RUB)</option>
+            </select>
+          </div>
+        </div>
+        <div class="field-group">
+          <label for="new-study-goal">Краткая цель / основание ТЗ</label>
+          <textarea id="new-study-goal" rows="2" class="compact-textarea"></textarea>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button id="btn-cancel-new-study" class="btn btn-sm">Отмена</button>
+        <button id="btn-create-study-confirm" class="btn btn-primary btn-sm">Создать</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- МОДАЛЬНОЕ ОКНО ГЛОБАЛЬНЫХ НАСТРОЕК ПРИЛОЖЕНИЯ (ПО УМОЛЧАНИЮ ГОСТ / РК) -->
+  <div id="settings-modal-backdrop" class="modal-backdrop hidden">
+    <div class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="settings-modal-title">
+      <div class="modal-header">
+        <h3 id="settings-modal-title">⚙ Настройки стандарта расчётов и региональных параметров</h3>
+        <button id="btn-close-settings" class="btn-icon">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="field-group">
+          <label for="cfg-methodology">Формат расчётов и отчётности по умолчанию (для новых исследований)</label>
+          <select id="cfg-methodology" class="compact-select">
+            <option value="gost_kz">ГОСТ / РК — Стандарты НИОКР Казахстана (ГОСТ 15.101, 7.32-2017, 2.116, НК РК) [По умолчанию]</option>
+            <option value="incose">Международный — Systems Engineering (INCOSE / NASA Trade Study &amp; DCF)</option>
+          </select>
+        </div>
+
+        <div class="passport-grid" style="grid-template-columns: repeat(4, 1fr)">
+          <div class="field-group">
+            <label for="cfg-currency">Базовая валюта</label>
+            <select id="cfg-currency" class="compact-select">
+              <option value="$">$ (USD — по умолч.)</option>
+              <option value="₸">₸ (Тенге РК)</option>
+              <option value="€">€ (EUR)</option>
+              <option value="₽">₽ (RUB)</option>
+            </select>
+          </div>
+          <div class="field-group">
+            <label for="cfg-fx">Курс ₸ за 1 $</label>
+            <input id="cfg-fx" type="number" min="1" max="100000" step="1" class="compact-input num-input" value="500" />
+          </div>
+          <div class="field-group">
+            <label for="cfg-horizon">Горизонт ТЭО (лет)</label>
+            <input id="cfg-horizon" type="number" min="1" max="50" class="compact-input num-input" />
+          </div>
+          <div class="field-group">
+            <label for="cfg-discount">Ставка дисконтир. r (%)</label>
+            <input id="cfg-discount" type="number" min="0" max="100" step="0.5" class="compact-input num-input" />
+          </div>
+          <div class="field-group">
+            <label for="cfg-cit">Ставка КПН РК (%)</label>
+            <input id="cfg-cit" type="number" min="0" max="60" step="0.5" class="compact-input num-input" />
+          </div>
+          <div class="field-group">
+            <label for="cfg-vat">Ставка НДС РК (%)</label>
+            <input id="cfg-vat" type="number" min="0" max="50" step="0.5" class="compact-input num-input" />
+          </div>
+          <div class="field-group span-2">
+            <label for="cfg-funding">Источник финансирования РК</label>
+            <select id="cfg-funding" class="compact-select">
+              <option value="sgd_1pct">1% СГД недропользователей</option>
+              <option value="own">Собственные средства</option>
+              <option value="science_fund">Грант АО «Фонд науки»</option>
+              <option value="samruk">АО «ФНБ «Самрук-Казына»</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="field-group">
+          <label for="cfg-org">Наименование организации по умолчанию (для титульного листа ГОСТ 7.32-2017)</label>
+          <input id="cfg-org" type="text" class="compact-input" />
+        </div>
+        <div class="field-group">
+          <label for="cfg-approver">Должность и подпись утверждающего («УТВЕРЖДАЮ»)</label>
+          <input id="cfg-approver" type="text" class="compact-input" />
+        </div>
+
+        <div class="gost-checks-col">
+          <label class="chk-compact">
+            <input type="checkbox" id="cfg-vat-rec" checked />
+            <span>Предприятие — плательщик НДС (входной НДС по закупкам принимается в зачёт)</span>
+          </label>
+          <label class="chk-compact">
+            <input type="checkbox" id="cfg-niokr-shield" checked />
+            <span>Применять налоговый стимул НИОКР по Налоговому кодексу РК (вычет + преференция по КПН)</span>
+          </label>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button id="btn-cancel-settings" class="btn btn-sm">Отмена</button>
+        <button id="btn-apply-settings-current" class="btn btn-sm" title="Сохранить глобальные настройки и переключить текущее открытое исследование на выбранный стандарт и ставки">Сохранить и применить к текущему</button>
+        <button id="btn-save-settings" class="btn btn-primary btn-sm">Сохранить по умолчанию</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="/static/js/app.js"></script>
+</body>
+</html>

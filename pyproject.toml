@@ -1,0 +1,30 @@
+[project]
+name = "rd-workbench"
+version = "0.1.0"
+description = "R&D Workbench MVP — локальное веб-приложение для R&D-исследований, Trade Study и ТЭО"
+readme = "README.md"
+requires-python = ">=3.12,<3.15"
+dependencies = [
+    "fastapi>=0.115.0",
+    "uvicorn[standard]>=0.30.0",
+    "pydantic>=2.8.0",
+    "sqlalchemy[asyncio]>=2.0.30",
+    "aiosqlite>=0.20.0",
+    "xlsxwriter>=3.2.0",
+    "typst>=0.12.0",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.2.0",
+    "pytest-asyncio>=0.23.0",
+    "httpx>=0.27.0",
+    "openpyxl>=3.1.2",
+    "pypdf>=4.2.0",
+]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]
+pythonpath = ["."]
